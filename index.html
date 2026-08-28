@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Square-wave gratings from sinewave gratings — Fourier synthesis</title>
+<style>
+  :root{
+    --bg:#15171b;
+    --panel:#1e2126;
+    --line:#31363e;
+    --text:#e9ecf1;
+    --dim:#a3abb8;
+    --accent:#ffd24a;
+    --ideal:#7fd1ff;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text)}
+  body{
+    font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    padding:14px 14px calc(28px + env(safe-area-inset-bottom)) 14px;
+    max-width:1180px;margin:0 auto;
+  }
+  /* ---- laptop / desktop: two columns, larger visuals ---- */
+  @media (min-width:900px){
+    body{padding:22px 26px 34px}
+    h1{font-size:26px}
+    p.lede{font-size:15px;max-width:70ch}
+    .grid{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(320px,1fr);gap:14px;align-items:start}
+    .col-b{position:sticky;top:16px}
+    canvas.grating{height:110px}
+    canvas.plot{height:330px}
+    canvas.spec{height:150px}
+    .card canvas{height:34px}
+  }
+  @media (min-width:1300px){
+    canvas.plot{height:380px}
+    canvas.grating{height:126px}
+  }
+  h1{font-size:19px;margin:2px 0 2px;letter-spacing:.2px}
+  h2{font-size:13px;margin:0 0 8px;color:var(--dim);font-weight:600;text-transform:uppercase;letter-spacing:.8px}
+  p.lede{margin:0 0 14px;color:var(--dim);font-size:13.5px}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;margin:0 0 12px}
+  .gratingbox{margin:0 0 10px}
+  .gratingbox:last-child{margin-bottom:0}
+  .glabel{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:12.5px;color:var(--dim);margin:0 0 4px}
+  .glabel b{color:var(--text);font-weight:600;font-size:13px}
+  canvas{display:block;width:100%;border-radius:6px;background:#808080}
+  canvas.grating{height:74px}
+  canvas.plot{height:250px;background:#12141a;border:1px solid var(--line);touch-action:pan-y}
+  canvas.spec{height:120px;background:#12141a;border:1px solid var(--line)}
+  .ctrlrow{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .ctrlrow label{font-size:13px;color:var(--dim)}
+  input[type=range]{-webkit-appearance:none;appearance:none;flex:1 1 200px;min-width:160px;height:34px;background:transparent}
+  input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:#3a404a}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:30px;height:30px;margin-top:-12px;border-radius:50%;background:var(--accent);border:none;box-shadow:0 1px 4px rgba(0,0,0,.5)}
+  input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:#3a404a}
+  input[type=range]::-moz-range-thumb{width:28px;height:28px;border:none;border-radius:50%;background:var(--accent)}
+  .nbadge{min-width:2.4em;text-align:center;font-variant-numeric:tabular-nums;font-weight:700;color:var(--accent);font-size:17px}
+  /* container-adaptive: fills the available column width, never over-packs */
+  .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px}
+  .card{border:1px solid var(--line);border-radius:9px;padding:7px;background:#191c21;cursor:pointer;user-select:none;transition:border-color .12s,background .12s}
+  .card canvas{height:26px;margin:5px 0 0}
+  .card .ct{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums}
+  .card .dot{width:11px;height:11px;border-radius:3px;border:1.5px solid #5b6270;flex:0 0 auto}
+  .card.on{border-color:#6b7688;background:#232833}
+  .card.on .ct{color:var(--text)}
+  .card .amp{margin-left:auto;font-size:11px;opacity:.8}
+  .btnrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  button{font:inherit;font-size:13px;padding:9px 13px;border-radius:8px;border:1px solid var(--line);background:#232830;color:var(--text);cursor:pointer}
+  button:active{background:#2e343e}
+  .checks{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px;font-size:13px;color:var(--dim)}
+  .checks label{display:flex;align-items:center;gap:6px;cursor:pointer}
+  input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
+  .readout{font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums;margin-top:6px;min-height:1.3em}
+  .eq{font-size:13px;color:var(--dim);background:#191c21;border:1px solid var(--line);border-radius:8px;padding:9px 11px;overflow-x:auto;white-space:nowrap;margin:0}
+  details{margin-top:2px}
+  summary{cursor:pointer;font-size:13px;color:var(--accent);padding:6px 0}
+  details p{font-size:13.5px;color:var(--dim);margin:6px 0}
+  details li{font-size:13.5px;color:var(--dim);margin:4px 0}
+  .footer{font-size:11.5px;color:#6d7481;text-align:center;margin-top:6px}
+</style>
+</head>
+<body>
+
+<h1>Square-wave gratings are sums of sinewave gratings</h1>
+<p class="lede">A square-wave grating equals its fundamental sinusoid plus <b>odd</b> harmonics (3f, 5f, 7f …), each with amplitude 1/k. Add components and watch the bars appear.</p>
+
+<div class="grid">
+<div class="col-a">
+
+<div class="panel">
+  <div class="gratingbox">
+    <div class="glabel"><b>Sum of selected sinewave gratings</b><span id="sumnote">1 component</span></div>
+    <canvas class="grating" id="gSum"></canvas>
+  </div>
+  <div class="gratingbox">
+    <div class="glabel"><b>Target: true square-wave grating</b><span>ideal, all harmonics</span></div>
+    <canvas class="grating" id="gIdeal"></canvas>
+  </div>
+</div>
+
+<div class="panel">
+  <h2>Luminance profile (aligned with the gratings above)</h2>
+  <canvas class="plot" id="plot"></canvas>
+  <div class="readout" id="readout">Hover, tap or drag on the plot to read values at one position.</div>
+  <div class="checks">
+    <label><input type="checkbox" id="cIdeal" checked> ideal square wave</label>
+    <label><input type="checkbox" id="cComp" checked> individual harmonics</label>
+    <label><input type="checkbox" id="cSum" checked> running sum</label>
+  </div>
+</div>
+
+</div><!-- /col-a -->
+<div class="col-b">
+
+<div class="panel">
+  <h2>Components</h2>
+  <div class="ctrlrow">
+    <label for="nslider">first N&nbsp;components</label>
+    <input type="range" id="nslider" min="0" max="12" step="1" value="1">
+    <span class="nbadge" id="nval">1</span>
+  </div>
+  <div class="btnrow">
+    <button id="bStep">Add next ▸</button>
+    <button id="bPlay">▶ Build up</button>
+    <button id="bOdd">Only fundamental</button>
+    <button id="bAll">All 12</button>
+  </div>
+  <div style="height:10px"></div>
+  <div class="cards" id="cards"></div>
+  <div class="checks" style="margin-top:12px">
+    <label><input type="checkbox" id="cEven"> add an even harmonic (2f) — what happens?</label>
+  </div>
+</div>
+
+<div class="panel">
+  <h2>Amplitude spectrum</h2>
+  <canvas class="spec" id="spec"></canvas>
+</div>
+
+</div><!-- /col-b -->
+</div><!-- /grid -->
+
+<div class="panel">
+  <h2>The maths</h2>
+  <p class="eq">L(x) = L̄ · [ 1 + c · (4/π) ( sin 2πfx + ⅓ sin 2π(3f)x + ⅕ sin 2π(5f)x + ⅐ sin 2π(7f)x + … ) ]</p>
+  <details>
+    <summary>What to notice / discussion prompts</summary>
+    <p><b>1 component.</b> A single sinusoid already looks bar-like, but the luminance ramps smoothly — there are no flat plateaus and no sharp edges.</p>
+    <p><b>Adding 3f.</b> The peaks flatten and the edges steepen. Each added harmonic is finer (higher spatial frequency) and lower in contrast (1/k), so it only sharpens the transitions.</p>
+    <p><b>Edges cost high frequencies.</b> Sharp luminance steps require energy at high spatial frequencies. Remove the high harmonics and the edges blur — exactly what low-pass filtering (optical blur, defocus, or a low-frequency-limited visual channel) does.</p>
+    <p><b>Gibbs ringing.</b> With any finite number of components the sum overshoots at each edge and ripples along the plateau (≈ 9 % overshoot). Perceptually this relates to Mach-band-like edge effects.</p>
+    <p><b>Why only odd harmonics?</b> A square wave is antisymmetric about its half-cycle: shifting by half a period inverts it. Even harmonics (2f, 4f …) are unchanged in sign by that shift, so they cannot contribute. Tick the 2f box to see the symmetry break.</p>
+    <p><b>Contrast sensitivity link.</b> At low contrast a square-wave grating becomes visible when its <i>fundamental</i> reaches threshold — the classic result that the visual system responds to the sinusoidal components, not the edges (Campbell &amp; Robson, 1968).</p>
+  </details>
+  <details>
+    <summary>Display note</summary>
+    <p>All gratings on screen share <i>one</i> luminance scaling, so contrasts are directly comparable. By default the peak of the fundamental alone (4/π) maps to full contrast; that leaves headroom for the overshoot, so the ideal square wave is drawn at π/4 ≈ 79 % of the display range rather than pure black/white. If a selection would exceed the display range (e.g. with the even harmonic added) the shared gain is reduced just enough to avoid clipping, and the label reads “contrast rescaled”. Fundamental = 3 cycles across the panel width; the profile plot uses the same horizontal scale, so features line up vertically. The plot y-axis is in units of the square wave's own amplitude (±1), independent of display gain.</p>
+  </details>
+</div>
+
+<div class="footer">Fourier synthesis of a square-wave grating · self-contained teaching demo</div>
+
+<script>
+"use strict";
+(function(){
+  var KS = [1,3,5,7,9,11,13,15,17,19,21,23];
+  var EVEN_K = 2;
+  var CYCLES = 3;                 // fundamental cycles across the panel width
+  var SCALE  = Math.PI/4;         // so fundamental peak (4/pi) -> full contrast
+  var YMAX_BASE = 1.55;           // plot vertical range (grows if a signal exceeds it)
+  var on = KS.map(function(_,i){ return i === 0; });
+  var evenOn = false;
+  var show = { ideal:true, comp:true, sum:true };
+  var cursor = null;              // fractional position 0..1 or null
+
+  function amp(k){ return 4/(Math.PI*k); }
+  function hue(i){ return (200 + i*37) % 360; }
+  function colorFor(i){ return "hsl(" + hue(i) + ",78%,64%)"; }
+
+  // ---------- waveform ----------
+  function compAt(i, t){ return amp(KS[i]) * Math.sin(2*Math.PI*KS[i]*t); }
+  function sumAt(t){
+    var s = 0;
+    for(var i=0;i<KS.length;i++) if(on[i]) s += compAt(i,t);
+    if(evenOn) s += amp(EVEN_K) * Math.sin(2*Math.PI*EVEN_K*t);
+    return s;
+  }
+  function idealAt(t){
+    var p = t - Math.floor(t);
+    return p < 0.5 ? 1 : -1;
+  }
+  // peak |sum| over one period, sampled finely — used for clip-free display scaling
+  function sumPeak(){
+    var p = 0, M = 2048;
+    for(var i=0;i<M;i++){
+      var v = Math.abs(sumAt(i/M));
+      if(v > p) p = v;
+    }
+    return p;
+  }
+  var YMAX = YMAX_BASE;
+  var gain = SCALE;               // sum-grating gain, reduced only if it would clip
+  function updateScaling(){
+    var p = sumPeak();
+    // SCALE maps the fundamental's peak (4/pi) to exactly full contrast; only go
+    // below that if the current selection would actually clip.
+    gain = Math.min(SCALE, 1/Math.max(p, 1e-6));
+    YMAX = Math.max(YMAX_BASE, p*1.06);
+  }
+
+  function nActive(){
+    var n=0; for(var i=0;i<KS.length;i++) if(on[i]) n++;
+    return n;
+  }
+  function leadingN(){
+    var n=0; while(n<KS.length && on[n]) n++;
+    return n;
+  }
+
+  // ---------- canvas helpers ----------
+  function fit(cv){
+    var dpr = Math.min(window.devicePixelRatio || 1, 3);
+    var w = Math.max(1, Math.round(cv.clientWidth  * dpr));
+    var h = Math.max(1, Math.round(cv.clientHeight * dpr));
+    if(cv.width !== w || cv.height !== h){ cv.width = w; cv.height = h; }
+    return { ctx: cv.getContext("2d"), w: w, h: h, dpr: dpr };
+  }
+  function drawGrating(cv, fn){
+    var g = fit(cv), ctx = g.ctx, W = g.w, H = g.h;
+    var img = ctx.createImageData(W, 1);
+    var d = img.data;
+    for(var x=0;x<W;x++){
+      var t = (x + 0.5) / W * CYCLES;
+      var v = fn(t) * gain;
+      var L = 0.5 * (1 + v);
+      if(L<0) L=0; if(L>1) L=1;
+      var b = Math.round(255 * L);
+      d[4*x] = b; d[4*x+1] = b; d[4*x+2] = b; d[4*x+3] = 255;
+    }
+    // replicate the single row down the canvas
+    var tmp = document.createElement("canvas");
+    tmp.width = W; tmp.height = 1;
+    tmp.getContext("2d").putImageData(img, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0,0,W,H);
+    ctx.drawImage(tmp, 0, 0, W, 1, 0, 0, W, H);
+  }
+
+  // ---------- gratings ----------
+  var gSum = document.getElementById("gSum");
+  var gIdeal = document.getElementById("gIdeal");
+
+  // ---------- profile plot ----------
+  function drawPlot(){
+    var cv = document.getElementById("plot");
+    var g = fit(cv), ctx = g.ctx, W = g.w, H = g.h, dpr = g.dpr;
+    var padL = 34*dpr, padR = 6*dpr, padT = 8*dpr, padB = 22*dpr;
+    var pw = W - padL - padR, ph = H - padT - padB;
+    ctx.clearRect(0,0,W,H);
+    function X(t){ return padL + (t/CYCLES)*pw; }         // t in cycles
+    function Y(v){ return padT + (1 - (v+YMAX)/(2*YMAX))*ph; }
+
+    // grid
+    ctx.lineWidth = 1*dpr;
+    ctx.strokeStyle = "#262b34";
+    ctx.fillStyle = "#7b8492";
+    ctx.font = (10*dpr)+"px -apple-system,Helvetica,Arial,sans-serif";
+    ctx.textAlign = "right"; ctx.textBaseline = "middle";
+    [-1,0,1].forEach(function(v){
+      ctx.beginPath(); ctx.moveTo(padL, Y(v)); ctx.lineTo(padL+pw, Y(v)); ctx.stroke();
+      ctx.fillText(v.toFixed(0), padL-5*dpr, Y(v));
+    });
+    ctx.strokeStyle = "#3a4150";
+    ctx.beginPath(); ctx.moveTo(padL, Y(0)); ctx.lineTo(padL+pw, Y(0)); ctx.stroke();
+    ctx.textAlign = "center"; ctx.textBaseline = "top";
+    for(var c=0;c<=CYCLES;c++){
+      ctx.strokeStyle = "#232833";
+      ctx.beginPath(); ctx.moveTo(X(c), padT); ctx.lineTo(X(c), padT+ph); ctx.stroke();
+      ctx.fillText(c + (c===CYCLES ? " cycles" : ""), X(c), padT+ph+4*dpr);
+    }
+    ctx.save();
+    ctx.translate(padL-26*dpr, padT+ph/2); ctx.rotate(-Math.PI/2);
+    ctx.textAlign="center"; ctx.textBaseline="middle"; ctx.fillStyle="#7b8492";
+    ctx.fillText("luminance (rel.)", 0, 0);
+    ctx.restore();
+
+    var N = Math.max(2, Math.round(pw));
+    function trace(fn, color, lw, dash){
+      ctx.save();
+      ctx.beginPath();
+      ctx.lineWidth = lw*dpr; ctx.strokeStyle = color;
+      ctx.setLineDash(dash ? dash.map(function(d){return d*dpr;}) : []);
+      for(var i=0;i<=N;i++){
+        var t = i/N*CYCLES, v = fn(t);
+        if(v>YMAX) v=YMAX; if(v<-YMAX) v=-YMAX;
+        if(i===0) ctx.moveTo(X(t), Y(v)); else ctx.lineTo(X(t), Y(v));
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    if(show.ideal) trace(idealAt, "#7fd1ff", 1.4, [5,4]);
+    if(show.comp){
+      for(var i=0;i<KS.length;i++){
+        if(!on[i]) continue;
+        (function(i){ trace(function(t){ return compAt(i,t); }, colorFor(i), 1.2); })(i);
+      }
+      if(evenOn) trace(function(t){ return amp(EVEN_K)*Math.sin(2*Math.PI*EVEN_K*t); }, "#ff7a7a", 1.2);
+    }
+    if(show.sum) trace(sumAt, "#ffd24a", 2.6);
+
+    // cursor
+    if(cursor !== null){
+      var t = cursor*CYCLES;
+      ctx.strokeStyle = "rgba(255,255,255,.45)"; ctx.lineWidth = 1*dpr;
+      ctx.beginPath(); ctx.moveTo(X(t), padT); ctx.lineTo(X(t), padT+ph); ctx.stroke();
+      if(show.comp) for(var j=0;j<KS.length;j++){
+        if(!on[j]) continue;
+        var vj = compAt(j,t);
+        ctx.fillStyle = colorFor(j);
+        ctx.beginPath(); ctx.arc(X(t), Y(Math.max(-YMAX,Math.min(YMAX,vj))), 2.6*dpr, 0, 6.2832); ctx.fill();
+      }
+      var vs = sumAt(t);
+      ctx.fillStyle = "#ffd24a";
+      ctx.beginPath(); ctx.arc(X(t), Y(Math.max(-YMAX,Math.min(YMAX,vs))), 4*dpr, 0, 6.2832); ctx.fill();
+    }
+  }
+
+  // ---------- spectrum ----------
+  function drawSpec(){
+    var cv = document.getElementById("spec");
+    var g = fit(cv), ctx = g.ctx, W = g.w, H = g.h, dpr = g.dpr;
+    var padL = 30*dpr, padR = 8*dpr, padT = 8*dpr, padB = 20*dpr;
+    var pw = W-padL-padR, ph = H-padT-padB;
+    var kmax = KS[KS.length-1] + 1;
+    ctx.clearRect(0,0,W,H);
+    ctx.font = (10*dpr)+"px -apple-system,Helvetica,Arial,sans-serif";
+    function X(k){ return padL + (k/kmax)*pw; }
+    function Y(a){ return padT + ph - (a/1.35)*ph; }
+
+    ctx.strokeStyle = "#262b34"; ctx.lineWidth = 1*dpr;
+    ctx.beginPath(); ctx.moveTo(padL, Y(0)); ctx.lineTo(padL+pw, Y(0)); ctx.stroke();
+    ctx.fillStyle = "#7b8492"; ctx.textAlign="right"; ctx.textBaseline="middle";
+    ctx.fillText("4/π", padL-4*dpr, Y(amp(1)));
+    ctx.fillText("0", padL-4*dpr, Y(0));
+
+    // 1/k envelope
+    ctx.strokeStyle = "#3d4653"; ctx.setLineDash([4*dpr,4*dpr]);
+    ctx.beginPath();
+    for(var k=1;k<=kmax;k+=0.25){
+      var yy = Y(amp(k));
+      if(k===1) ctx.moveTo(X(k), yy); else ctx.lineTo(X(k), yy);
+    }
+    ctx.stroke(); ctx.setLineDash([]);
+
+    ctx.textAlign="center"; ctx.textBaseline="top";
+    var bw = Math.max(3*dpr, pw/kmax*0.5);
+    // even harmonic
+    if(evenOn){
+      ctx.fillStyle = "#ff7a7a";
+      ctx.fillRect(X(EVEN_K)-bw/2, Y(amp(EVEN_K)), bw, Y(0)-Y(amp(EVEN_K)));
+    }
+    for(var i=0;i<KS.length;i++){
+      var kk = KS[i], a = amp(kk), x0 = X(kk)-bw/2, h = Y(0)-Y(a);
+      if(on[i]){
+        ctx.fillStyle = colorFor(i);
+        ctx.fillRect(x0, Y(a), bw, h);
+      } else {
+        ctx.strokeStyle = "#454c59"; ctx.lineWidth = 1*dpr;
+        ctx.strokeRect(x0, Y(a), bw, h);
+      }
+      ctx.fillStyle = on[i] ? "#c9d0da" : "#666d79";
+      ctx.fillText(kk + "f", X(kk), padT+ph+3*dpr);
+    }
+  }
+
+  // ---------- component cards ----------
+  var cardsWrap = document.getElementById("cards");
+  var cardEls = [];
+  KS.forEach(function(k,i){
+    var el = document.createElement("div");
+    el.className = "card";
+    el.innerHTML = '<div class="ct"><span class="dot"></span><span>' + k + 'f</span>' +
+                   '<span class="amp">amp ' + amp(k).toFixed(3) + '</span></div>' +
+                   '<canvas></canvas>';
+    el.addEventListener("click", function(){
+      on[i] = !on[i];
+      syncSliderFromToggles();
+      render();
+    });
+    cardsWrap.appendChild(el);
+    cardEls.push(el);
+  });
+  function drawCards(){
+    KS.forEach(function(k,i){
+      var cv = cardEls[i].querySelector("canvas");
+      drawGrating(cv, function(t){ return amp(k)*Math.sin(2*Math.PI*k*t); });
+    });
+  }
+
+  // ---------- controls ----------
+  var slider = document.getElementById("nslider");
+  var nval = document.getElementById("nval");
+  var sumnote = document.getElementById("sumnote");
+  var readout = document.getElementById("readout");
+
+  function setFirstN(n){
+    for(var i=0;i<KS.length;i++) on[i] = (i < n);
+    slider.value = n; nval.textContent = n;
+  }
+  function syncSliderFromToggles(){
+    var n = leadingN();
+    slider.value = n; nval.textContent = n;
+  }
+  slider.addEventListener("input", function(){
+    setFirstN(parseInt(slider.value,10));
+    render();
+  });
+  document.getElementById("bStep").addEventListener("click", function(){
+    var n = leadingN();
+    setFirstN(n >= KS.length ? 1 : n+1);
+    render();
+  });
+  document.getElementById("bOdd").addEventListener("click", function(){ setFirstN(1); render(); });
+  document.getElementById("bAll").addEventListener("click", function(){ setFirstN(KS.length); render(); });
+
+  var playTimer = null;
+  var bPlay = document.getElementById("bPlay");
+  bPlay.addEventListener("click", function(){
+    if(playTimer){ stopPlay(); return; }
+    setFirstN(0); render();
+    bPlay.textContent = "■ Stop";
+    playTimer = setInterval(function(){
+      var n = leadingN();
+      if(n >= KS.length){ stopPlay(); return; }
+      setFirstN(n+1); render();
+    }, 700);
+  });
+  function stopPlay(){ clearInterval(playTimer); playTimer = null; bPlay.textContent = "▶ Build up"; }
+
+  document.getElementById("cIdeal").addEventListener("change", function(e){ show.ideal = e.target.checked; drawPlot(); });
+  document.getElementById("cComp").addEventListener("change", function(e){ show.comp = e.target.checked; drawPlot(); });
+  document.getElementById("cSum").addEventListener("change", function(e){ show.sum = e.target.checked; drawPlot(); });
+  document.getElementById("cEven").addEventListener("change", function(e){ evenOn = e.target.checked; render(); });
+
+  // ---------- cursor scrubbing on the plot ----------
+  var plotCv = document.getElementById("plot");
+  function scrub(ev){
+    var r = plotCv.getBoundingClientRect();
+    var cx = (ev.touches ? ev.touches[0].clientX : ev.clientX);
+    var padL = 34, padR = 6;   // CSS px, matching drawPlot()
+    var frac = (cx - r.left - padL) / (r.width - padL - padR);
+    cursor = Math.max(0, Math.min(1, frac));
+    updateReadout();
+    drawPlot();
+  }
+  function updateReadout(){
+    if(cursor === null){ readout.textContent = "Hover, tap or drag on the plot to read values at one position. Arrow keys add/remove components; space toggles build-up."; return; }
+    var t = cursor*CYCLES;
+    var parts = [];
+    for(var i=0;i<KS.length;i++) if(on[i]) parts.push(KS[i]+"f: " + compAt(i,t).toFixed(2));
+    if(evenOn) parts.push("2f: " + (amp(EVEN_K)*Math.sin(2*Math.PI*EVEN_K*t)).toFixed(2));
+    readout.textContent = "x = " + t.toFixed(2) + " cycles  ·  sum = " + sumAt(t).toFixed(3) +
+                          "  ·  ideal = " + idealAt(t).toFixed(0) +
+                          (parts.length ? "  ·  " + parts.join("  ") : "");
+  }
+  plotCv.addEventListener("pointerdown", function(e){ e.preventDefault(); scrub(e); }, {passive:false});
+  plotCv.addEventListener("pointermove", function(e){
+    // mouse: hover-scrub; touch/pen: only while down, so vertical page scroll still works
+    if(e.pointerType !== "mouse" && e.buttons === 0) return;
+    if(e.pointerType !== "mouse") e.preventDefault();
+    scrub(e);
+  }, {passive:false});
+  plotCv.addEventListener("pointerleave", function(e){
+    if(e.pointerType === "mouse"){ cursor = null; updateReadout(); drawPlot(); }
+  });
+  plotCv.addEventListener("dblclick", function(){ cursor = null; updateReadout(); drawPlot(); });
+  plotCv.style.cursor = "crosshair";
+
+  // keyboard: left/right arrows step components, useful when driving a lecture from a laptop
+  window.addEventListener("keydown", function(e){
+    var tag = (e.target.tagName || "").toLowerCase();
+    if(tag === "input" || tag === "textarea") return;
+    if(e.key === "ArrowRight"){ setFirstN(Math.min(KS.length, leadingN()+1)); render(); e.preventDefault(); }
+    else if(e.key === "ArrowLeft"){ setFirstN(Math.max(0, leadingN()-1)); render(); e.preventDefault(); }
+    else if(e.key === " "){ bPlay.click(); e.preventDefault(); }
+  });
+
+  // ---------- render ----------
+  function render(){
+    updateScaling();
+    for(var i=0;i<KS.length;i++) cardEls[i].classList.toggle("on", on[i]);
+    var n = nActive();
+    sumnote.textContent = (n === 0 && !evenOn) ? "no components (uniform grey)"
+                        : n + (n===1 ? " component" : " components") + (evenOn ? " + 2f" : "")
+                          + (gain < SCALE*0.98 ? " · contrast rescaled" : "");
+    nval.textContent = leadingN();
+    drawCards();
+    drawGrating(gSum, sumAt);
+    drawGrating(gIdeal, idealAt);
+    drawPlot();
+    drawSpec();
+    updateReadout();
+  }
+  function renderAll(){ render(); }
+
+  var rt = null;
+  function onResize(){ clearTimeout(rt); rt = setTimeout(renderAll, 120); }
+  window.addEventListener("resize", onResize);
+  window.addEventListener("orientationchange", onResize);
+  if(window.visualViewport) window.visualViewport.addEventListener("resize", onResize);
+  if(document.fonts && document.fonts.ready) document.fonts.ready.then(renderAll);
+  renderAll();
+})();
+</script>
+</body>
+</html>
